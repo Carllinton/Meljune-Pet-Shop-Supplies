@@ -17,6 +17,7 @@ import Categories from "./pages/Categories";
 import Suppliers from "./pages/Suppliers";
 import Inventory from "./pages/Inventory";
 import AuditTrail from "./pages/AuditTrail";
+import Transactions from "./pages/Transactions";
 import POS from "./pages/POS";
 import Credit from "./pages/Credit";
 import Reports from "./pages/Reports";
@@ -97,6 +98,8 @@ function App() {
                                             path="/reports"
                                             element={<Reports />}
                                         />
+
+                                        <Route path="/transactions" element={<Transactions />} />
 
                                         {/* ADMIN ONLY */}
                                         <Route

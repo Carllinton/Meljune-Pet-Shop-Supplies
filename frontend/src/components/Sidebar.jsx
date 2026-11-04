@@ -54,6 +54,7 @@ function Sidebar() {
             icon: posIcon,
             roles: ["admin", "cashier"],
         },
+        { name: "Transactions", path: "/transactions", icon: reportIcon, roles: ["admin", "cashier"] },
         {
             name: "Credit",
             path: "/credit",

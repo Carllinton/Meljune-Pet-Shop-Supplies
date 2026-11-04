@@ -495,28 +495,11 @@ const updateProduct = async (req, res) => {
         // VALIDATE QUANTITY
         // =============================================
 
-        const newQuantity =
-            Number(quantity ?? 0);
-
-
-        if (
-            !Number.isInteger(newQuantity) ||
-            newQuantity < 0
-        ) {
-
-            if (req.file) {
-                deleteImageFile(
-                    `/uploads/products/${req.file.filename}`
-                );
-            }
-
-            return res.status(400).json({
-                success: false,
-                message: "Quantity must be a non-negative whole number"
-            });
-
+        // Stock changes belong to the stock-transaction endpoint.
+        if (quantity !== undefined && Number(quantity) !== oldQuantity) {
+            if (req.file) deleteImageFile(`/uploads/products/${req.file.filename}`);
+            return res.status(400).json({ success: false, message: "Use Stock Adjustment to change quantity." });
         }
-
 
         // =============================================
         // CHECK CATEGORY
@@ -586,7 +569,6 @@ const updateProduct = async (req, res) => {
                 name.trim(),
                 category_id,
                 brand || null,
-                newQuantity,
                 unit || "pcs",
                 price,
                 cost_price ?? 0,
@@ -599,76 +581,6 @@ const updateProduct = async (req, res) => {
                 id
             ]
         );
-
-
-        // =============================================
-        // STOCK IN
-        // =============================================
-
-        if (newQuantity > oldQuantity) {
-
-            await connection.query(
-                `
-                INSERT INTO stock_transactions
-                (
-                    product_id,
-                    transaction_type,
-                    quantity,
-                    quantity_before,
-                    quantity_after,
-                    reason,
-                    reference,
-                    admin_id
-                )
-                VALUES (?, 'stock_in', ?, ?, ?, ?, ?, ?)
-                `,
-                [
-                    id,
-                    newQuantity - oldQuantity,
-                    oldQuantity,
-                    newQuantity,
-                    "Stock increased through product edit",
-                    generateReference("STK"),
-                    req.user.id
-                ]
-            );
-
-        }
-
-
-        // =============================================
-        // STOCK OUT
-        // =============================================
-
-        else if (newQuantity < oldQuantity) {
-
-            await connection.query(
-                `
-                INSERT INTO stock_transactions
-                (
-                    product_id,
-                    transaction_type,
-                    quantity,
-                    quantity_before,
-                    quantity_after,
-                    reason,
-                    reference,
-                    admin_id
-                )
-                VALUES (?, 'stock_out', ?, ?, ?, ?, ?, ?)
-                `,
-                [
-                    id,
-                    oldQuantity - newQuantity,
-                    oldQuantity,
-                    newQuantity,
-                    "Stock decreased through product edit",
-                    generateReference("STK"),
-                    req.user.id
-                ]
-            );
-
-        }
 
 
         // =============================================

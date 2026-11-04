@@ -98,7 +98,6 @@ const getDashboard = async (req, res) => {
 
             ORDER BY product_count DESC
 
-            LIMIT 8
         `);
 
 
@@ -157,43 +156,19 @@ const getDashboard = async (req, res) => {
         // =========================================
 
         const [monthly] = await db.query(`
-            SELECT
-
-                DATE_FORMAT(
-                    MIN(created_at),
-                    '%b %Y'
-                ) AS month,
-
-                SUM(
-                    CASE
-                        WHEN transaction_type = 'stock_in'
-                        THEN quantity
-                        ELSE 0
-                    END
-                ) AS stock_in,
-
-                SUM(
-                    CASE
-                        WHEN transaction_type = 'stock_out'
-                        THEN quantity
-                        ELSE 0
-                    END
-                ) AS stock_out
-
-            FROM stock_transactions
-
-            WHERE created_at >= DATE_SUB(
-                CURDATE(),
-                INTERVAL 6 MONTH
+            WITH RECURSIVE months AS (
+                SELECT CAST(DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 MONTH), '%Y-%m-01') AS DATE) AS month_start
+                UNION ALL
+                SELECT DATE_ADD(month_start, INTERVAL 1 MONTH) FROM months
+                WHERE month_start < CAST(DATE_FORMAT(CURDATE(), '%Y-%m-01') AS DATE)
             )
-
-            GROUP BY
-                YEAR(created_at),
-                MONTH(created_at)
-
-            ORDER BY
-                YEAR(created_at),
-                MONTH(created_at)
+            SELECT DATE_FORMAT(m.month_start, '%b %Y') AS month,
+                COALESCE(SUM(CASE WHEN st.transaction_type = 'stock_in' THEN st.quantity ELSE 0 END), 0) AS stock_in,
+                COALESCE(SUM(CASE WHEN st.transaction_type = 'stock_out' THEN st.quantity ELSE 0 END), 0) AS stock_out
+            FROM months m LEFT JOIN stock_transactions st
+              ON st.created_at >= m.month_start
+             AND st.created_at < DATE_ADD(m.month_start, INTERVAL 1 MONTH)
+            GROUP BY m.month_start ORDER BY m.month_start
         `);
 
 
@@ -363,7 +338,7 @@ const getDashboard = async (req, res) => {
         const [dailySales] = await db.query(`
             SELECT
 
-                DATE(MIN(created_at)) AS period_key,
+                DATE_FORMAT(MIN(created_at), '%Y-%m-%d') AS period_key,
 
                 DATE_FORMAT(
                     MIN(created_at),
@@ -438,6 +413,36 @@ const getDashboard = async (req, res) => {
         `);
 
 
+        // Additional dashboard summaries; all figures come from existing tables.
+        const [[creditStats]] = await db.query(`
+            SELECT COALESCE(SUM(GREATEST(balance, 0)), 0) AS outstanding,
+                   COALESCE(SUM(balance > 0), 0) AS customers_with_balance
+            FROM (
+                SELECT customer_id, SUM(CASE WHEN transaction_type = 'credit'
+                    THEN amount ELSE -amount END) AS balance
+                FROM credit_transactions GROUP BY customer_id
+            ) balances
+        `);
+        const [paymentMethods] = await db.query(`
+            SELECT payment_method, COUNT(*) AS sales_count,
+                   COALESCE(SUM(total), 0) AS total
+            FROM sales GROUP BY payment_method ORDER BY total DESC
+        `);
+        const [recentSales] = await db.query(`
+            SELECT s.id, s.receipt_no, s.total, s.payment_method,
+                   s.created_at, a.full_name AS cashier
+            FROM sales s LEFT JOIN admins a ON a.id = s.admin_id
+            ORDER BY s.created_at DESC, s.id DESC LIMIT 8
+        `);
+        const [expiryProducts] = await db.query(`
+            SELECT id, name, quantity,
+                   DATE_FORMAT(expiration_date, '%Y-%m-%d') AS expiration_date,
+                   DATEDIFF(expiration_date, CURDATE()) AS days_remaining
+            FROM products WHERE status = 'active' AND quantity > 0
+              AND expiration_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+            ORDER BY expiration_date, id LIMIT 8
+        `);
+
         // =========================================
         // RESPONSE
         // =========================================
@@ -449,6 +454,10 @@ const getDashboard = async (req, res) => {
 
                 // PRODUCT DATA
                 products: productStats,
+                credit: creditStats,
+                payment_methods: paymentMethods,
+                recent_sales: recentSales,
+                expiry_products: expiryProducts,
 
                 // CATEGORY DATA
                 categories: categories,

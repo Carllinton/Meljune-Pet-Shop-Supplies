@@ -1575,11 +1575,11 @@ function ProductManagement({ onOpenStockAdjustment }) {
               >
 
                 <option value="active">
-                  Active
+                  Available
                 </option>
 
                 <option value="inactive">
-                  Inactive
+                  Unavailable
                 </option>
 
               </select>
@@ -1746,16 +1746,26 @@ function ProductManagement({ onOpenStockAdjustment }) {
 
 
 
-function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdjustmentOpened }) {
+
+function StockManagement({
+    visible = true,
+    openAdjustmentOnMount = false,
+    onAdjustmentOpened
+}) {
     const user = getUser();
     const isAdmin = user?.role === "admin";
-
 
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
+
+    // Inventory search, filters, and sorting
+    const [inventorySearch, setInventorySearch] = useState("");
+    const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState("");
+    const [inventoryStockFilter, setInventoryStockFilter] = useState("");
+    const [inventorySortBy, setInventorySortBy] = useState("name_asc");
 
     // Stock adjustment modal
     const [showModal, setShowModal] = useState(false);
@@ -1769,29 +1779,29 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         reason: ""
     });
 
-    // --------------------------------------------------
-    // FETCH DATA
-    // --------------------------------------------------
-
+    // LOAD PRODUCTS AND CATEGORIES
     const loadData = useCallback(async () => {
         try {
             setLoading(true);
             setError("");
 
-            const [productRes, categoryRes] =
-                await Promise.all([
-                    api.get("/products"),
-                    api.get("/categories")
-                ]);
+            const [productRes, categoryRes] = await Promise.all([
+                api.get("/products"),
+                api.get("/categories")
+            ]);
 
-            setProducts(productRes.data?.data || []);
-            setCategories(categoryRes.data?.data || []);
+            const productData =
+                productRes?.data?.data ?? productRes?.data ?? [];
+
+            const categoryData =
+                categoryRes?.data?.data ?? categoryRes?.data ?? [];
+
+            setProducts(Array.isArray(productData) ? productData : []);
+            setCategories(Array.isArray(categoryData) ? categoryData : []);
         } catch (err) {
             console.error("Inventory loading error:", err);
-
             setError(
-                err.response?.data?.message ||
-                    "Failed to load inventory data."
+                getErrorMessage(err, "Failed to load inventory data.")
             );
         } finally {
             setLoading(false);
@@ -1802,77 +1812,54 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         loadData();
     }, [loadData]);
 
-    // --------------------------------------------------
-    // CATEGORY HELPER
-    // --------------------------------------------------
+    // CATEGORY NAME
+    const getCategoryName = useCallback((product) => {
+        if (!product) return "Uncategorized";
 
-    const getCategoryName = useCallback(
-        (product) => {
-            if (!product) return "Uncategorized";
+        if (product.category_name) return product.category_name;
 
-            if (product.category_name) {
-                return product.category_name;
-            }
+        if (
+            product.category &&
+            typeof product.category === "object" &&
+            product.category.name
+        ) {
+            return product.category.name;
+        }
 
-            if (
-                product.category &&
-                typeof product.category === "object" &&
-                product.category.name
-            ) {
-                return product.category.name;
-            }
+        if (typeof product.category === "string") {
+            return product.category;
+        }
 
-            if (
-                product.category &&
-                typeof product.category === "string"
-            ) {
-                return product.category;
-            }
+        const categoryId = product.category_id ?? product.categoryId;
 
-            const categoryId =
-                product.category_id ?? product.categoryId;
-
-            if (categoryId !== undefined && categoryId !== null) {
-                const category = categories.find(
-                    (item) =>
-                        Number(item.id) === Number(categoryId)
-                );
-
-                if (category) {
-                    return category.name;
-                }
-            }
-
-            return "Uncategorized";
-        },
-        [categories]
-    );
-
-
-    
-
-    // --------------------------------------------------
-    // CURRENT INVENTORY SUMMARY
-    // --------------------------------------------------
-
-    const inventorySummary = useMemo(() => {
-        const activeProducts = products.filter(
-            (product) => product.status === "active"
+        const category = categories.find(
+            (item) => String(item.id) === String(categoryId)
         );
 
+        return category?.name || "Uncategorized";
+    }, [categories]);
+
+    // ACTIVE PRODUCTS
+    const activeProducts = useMemo(() => {
+        return products.filter(
+            (product) =>
+                String(product.status || "active").toLowerCase() === "active"
+        );
+    }, [products]);
+
+    // INVENTORY SUMMARY
+    const inventorySummary = useMemo(() => {
         let totalUnits = 0;
         let lowStock = 0;
         let outOfStock = 0;
 
         activeProducts.forEach((product) => {
             const quantity = Number(product.quantity) || 0;
-
-            const threshold =
-                Number(product.low_stock_threshold) || 10;
+            const threshold = Number(product.low_stock_threshold ?? 10);
 
             totalUnits += quantity;
 
-            if (quantity === 0) {
+            if (quantity <= 0) {
                 outOfStock++;
             } else if (quantity <= threshold) {
                 lowStock++;
@@ -1885,45 +1872,110 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
             lowStock,
             outOfStock
         };
-    }, [products]);
+    }, [activeProducts]);
 
-    // --------------------------------------------------
-    // CURRENT INVENTORY PRODUCTS
-    // --------------------------------------------------
+    // SEARCH, FILTER, AND SORT
+    const filteredInventory = useMemo(() => {
+        const query = inventorySearch.trim().toLowerCase();
 
-    const currentInventory = useMemo(() => {
-        return products
-            .filter(
-                (product) => product.status === "active"
-            )
-            .sort((a, b) =>
-                String(a.name || "").localeCompare(
-                    String(b.name || "")
-                )
+        const result = activeProducts.filter((product) => {
+            const categoryName = getCategoryName(product);
+            const quantity = Number(product.quantity) || 0;
+            const threshold = Number(product.low_stock_threshold ?? 10);
+
+            const matchesSearch =
+                !query ||
+                String(product.name || "").toLowerCase().includes(query) ||
+                String(product.product_code || "").toLowerCase().includes(query) ||
+                String(product.brand || "").toLowerCase().includes(query) ||
+                String(categoryName).toLowerCase().includes(query);
+
+            const selectedCategory = categories.find(
+                (category) =>
+                    String(category.id) === String(inventoryCategoryFilter)
             );
-    }, [products]);
 
+            const matchesCategory =
+                !inventoryCategoryFilter ||
+                String(product.category_id ?? product.categoryId ?? "") ===
+                    String(inventoryCategoryFilter) ||
+                String(categoryName).toLowerCase() ===
+                    String(selectedCategory?.name || "").toLowerCase();
 
-    // --------------------------------------------------
-    // FORM HELPERS
-    // --------------------------------------------------
+            let matchesStock = true;
 
+            if (inventoryStockFilter === "in_stock") {
+                // Positive stock, including products that are low on stock
+                matchesStock = quantity > 0;
+            } else if (inventoryStockFilter === "low_stock") {
+                matchesStock = quantity > 0 && quantity <= threshold;
+            } else if (inventoryStockFilter === "out_of_stock") {
+                matchesStock = quantity <= 0;
+            }
+
+            return matchesSearch && matchesCategory && matchesStock;
+        });
+
+        result.sort((a, b) => {
+            const nameA = String(a.name || "").toLowerCase();
+            const nameB = String(b.name || "").toLowerCase();
+            const quantityA = Number(a.quantity) || 0;
+            const quantityB = Number(b.quantity) || 0;
+            const thresholdA = Number(a.low_stock_threshold ?? 10);
+            const thresholdB = Number(b.low_stock_threshold ?? 10);
+
+            switch (inventorySortBy) {
+                case "name_desc":
+                    return nameB.localeCompare(nameA);
+
+                case "quantity_asc":
+                    return quantityA - quantityB;
+
+                case "quantity_desc":
+                    return quantityB - quantityA;
+
+                case "stock_status": {
+                    const rank = (quantity, threshold) => {
+                        if (quantity <= 0) return 0;
+                        if (quantity <= threshold) return 1;
+                        return 2;
+                    };
+
+                    return (
+                        rank(quantityA, thresholdA) -
+                        rank(quantityB, thresholdB)
+                    ) || nameA.localeCompare(nameB);
+                }
+
+                case "name_asc":
+                default:
+                    return nameA.localeCompare(nameB);
+            }
+        });
+
+        return result;
+    }, [
+        activeProducts,
+        inventorySearch,
+        inventoryCategoryFilter,
+        inventoryStockFilter,
+        inventorySortBy,
+        categories,
+        getCategoryName
+    ]);
+
+    // SELECTED PRODUCT AND RESULTING STOCK
     const selectedProduct = useMemo(() => {
         return products.find(
-            (product) =>
-                String(product.id) ===
-                String(form.product_id)
+            (product) => String(product.id) === String(form.product_id)
         );
     }, [products, form.product_id]);
 
     const calculatedStock = useMemo(() => {
         if (!selectedProduct) return 0;
 
-        const current =
-            Number(selectedProduct.quantity) || 0;
-
-        const quantity =
-            Number(form.quantity) || 0;
+        const current = Number(selectedProduct.quantity) || 0;
+        const quantity = Number(form.quantity) || 0;
 
         if (form.transaction_type === "stock_in") {
             return current + quantity;
@@ -1934,16 +1986,9 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         }
 
         return quantity;
-    }, [
-        selectedProduct,
-        form.quantity,
-        form.transaction_type
-    ]);
+    }, [selectedProduct, form.quantity, form.transaction_type]);
 
-    // --------------------------------------------------
-    // MODAL
-    // --------------------------------------------------
-
+    // MODAL CONTROLS
     const openModal = useCallback(() => {
         setForm({
             transaction_type: "stock_in",
@@ -1956,9 +2001,9 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         setShowModal(true);
     }, []);
 
-    // Open the adjustment modal when requested from Product Management.
     useEffect(() => {
         if (!openAdjustmentOnMount) return;
+
         openModal();
         onAdjustmentOpened?.();
     }, [openAdjustmentOnMount, openModal, onAdjustmentOpened]);
@@ -1978,18 +2023,12 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
             [name]: value
         }));
 
-        if (modalError) {
-            setModalError("");
-        }
+        if (modalError) setModalError("");
     };
 
-    // --------------------------------------------------
     // SAVE STOCK TRANSACTION
-    // --------------------------------------------------
-
     const handleSubmit = async (event) => {
         event.preventDefault();
-
         setModalError("");
 
         if (!form.product_id) {
@@ -1997,37 +2036,29 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
             return;
         }
 
+        if (form.quantity.trim() === "") {
+            setModalError("Please enter a quantity.");
+            return;
+        }
+
         const quantity = Number(form.quantity);
 
         if (!Number.isInteger(quantity)) {
-            setModalError(
-                "Quantity must be a whole number."
-            );
+            setModalError("Quantity must be a whole number.");
             return;
         }
 
-        if (
-            form.transaction_type !== "adjustment" &&
-            quantity <= 0
-        ) {
-            setModalError(
-                "Quantity must be greater than zero."
-            );
+        if (quantity < 0) {
+            setModalError("Quantity cannot be negative.");
             return;
         }
 
-        if (
-            form.transaction_type === "adjustment" &&
-            quantity < 0
-        ) {
-            setModalError(
-                "Adjustment quantity cannot be negative."
-            );
+        if (form.transaction_type !== "adjustment" && quantity === 0) {
+            setModalError("Quantity must be greater than zero.");
             return;
         }
 
-        const currentStock =
-            Number(selectedProduct?.quantity) || 0;
+        const currentStock = Number(selectedProduct?.quantity) || 0;
 
         if (
             form.transaction_type === "stock_out" &&
@@ -2039,80 +2070,43 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
             return;
         }
 
-        if (
-            form.transaction_type === "stock_out" &&
-            calculatedStock < 0
-        ) {
-            setModalError(
-                "Stock cannot become negative."
-            );
-            return;
-        }
-
         try {
             setSaving(true);
 
-            const response = await api.post(
-                "/stock-transactions/adjust",
-                {
-                    product_id: Number(form.product_id),
-                    transaction_type:
-                        form.transaction_type,
-                    quantity,
-                    reason:
-                        form.reason.trim() || null
-                }
-            );
+            const response = await api.post("/stock-transactions/adjust", {
+                product_id: Number(form.product_id),
+                transaction_type: form.transaction_type,
+                quantity,
+                reason: form.reason.trim() || null
+            });
 
-            const reference = response.data?.data?.reference;
+            const data = response?.data?.data ?? response?.data ?? {};
+            const reference = data.reference;
+
             setSuccessMessage(
                 reference
                     ? `Stock updated successfully. Reference: ${reference}`
                     : "Stock updated successfully."
             );
-            setShowModal(false);
 
+            setShowModal(false);
             await loadData();
         } catch (err) {
-            console.error(
-                "Stock adjustment error:",
-                err
-            );
-
+            console.error("Stock adjustment error:", err);
             setModalError(
-                err.response?.data?.message ||
-                    "Failed to save stock transaction."
+                getErrorMessage(err, "Failed to save stock transaction.")
             );
         } finally {
             setSaving(false);
         }
     };
 
-    // --------------------------------------------------
-    // DISPLAY HELPERS
-    // --------------------------------------------------
-
-    const formatDate = (date) => {
-        if (!date) return "—";
-
-        return new Date(date).toLocaleDateString(
-            "en-PH",
-            {
-                year: "numeric",
-                month: "short",
-                day: "numeric"
-            }
-        );
-    };
-
+    // STOCK STATUS
     const getStockStatus = (product) => {
-        const quantity =
-            Number(product.quantity) || 0;
+        const quantity = Number(product.quantity) || 0;
+        const threshold = Number(product.low_stock_threshold ?? 10);
 
-        const threshold =
-            Number(product.low_stock_threshold) || 10;
-
-        if (quantity === 0) {
+        if (quantity <= 0) {
             return {
                 label: "Out of Stock",
                 className: "chip-danger"
@@ -2132,268 +2126,302 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         };
     };
 
-    // --------------------------------------------------
-    // LOADING
-    // --------------------------------------------------
+    // RESET FILTERS
+    const resetInventoryFilters = () => {
+        setInventorySearch("");
+        setInventoryCategoryFilter("");
+        setInventoryStockFilter("");
+        setInventorySortBy("name_asc");
+    };
 
+    // LOADING STATE
     if (loading && visible) {
         return (
             <div className="page-content">
                 <div className="page-header">
                     <div className="page-header-left">
                         <h1>Inventory</h1>
-                        <p>
-                            Loading inventory data...
-                        </p>
+                        <p>Loading inventory data...</p>
                     </div>
                 </div>
             </div>
         );
     }
 
-    // --------------------------------------------------
-    // PAGE
-    // --------------------------------------------------
-
     return (
         <>
-        {visible && (
-        <div className="page-content">
-            {/* HEADER */}
-            <div className="page-header">
-                <div className="page-header-left">
-                    <h1>Inventory</h1>
-                    <p>
-                        Monitor current stock and track
-                        inventory movements.
-                    </p>
-                </div>
-
-            </div>
-
-            {/* ERROR */}
-            {error && (
-                <div className="alert alert-danger">
-                    {error}
-                </div>
-            )}
-
-            {successMessage && (
-                <div className="alert alert-success" role="status">
-                    {successMessage}
-                    <button
-                        type="button"
-                        className="alert-dismiss"
-                        aria-label="Dismiss notification"
-                        onClick={() => setSuccessMessage("")}
-                    >
-                        ×
-                    </button>
-                </div>
-            )}
-
-            {/* CURRENT INVENTORY STATS */}
-            <div className="stats-grid">
-                <div className="stat-card primary">
-
-                    <div className="stat-info">
-                        <div className="stat-value">
-                            {
-                                inventorySummary.totalProducts
-                            }
-                        </div>
-
-                        <div className="stat-label">
-                            Total Products
+            {visible && (
+                <div className="page-content">
+                    <div className="page-header">
+                        <div className="page-header-left">
+                            <h1>Inventory</h1>
+                            <p>
+                                Monitor current stock and manage inventory movements.
+                            </p>
                         </div>
                     </div>
-                </div>
 
-                <div className="stat-card success">
+                    {error && (
+                        <div className="alert alert-danger" role="alert">
+                            {error}
+                        </div>
+                    )}
 
-                    <div className="stat-info">
-                        <div className="stat-value">
-                            {inventorySummary.totalUnits.toLocaleString()}
+                    {successMessage && (
+                        <div className="alert alert-success" role="status">
+                            {successMessage}
+                            <button
+                                type="button"
+                                className="alert-dismiss"
+                                aria-label="Dismiss notification"
+                                onClick={() => setSuccessMessage("")}
+                            >
+                                ×
+                            </button>
+                        </div>
+                    )}
+
+                    {/* SUMMARY CARDS */}
+                    <div className="stats-grid">
+                        <div className="stat-card primary">
+                            <div className="stat-info">
+                                <div className="stat-value">
+                                    {inventorySummary.totalProducts}
+                                </div>
+                                <div className="stat-label">Total Products</div>
+                            </div>
                         </div>
 
-                        <div className="stat-label">
-                            Total Units
-                        </div>
-                    </div>
-                </div>
-
-                <div className="stat-card warning">
-
-                    <div className="stat-info">
-                        <div className="stat-value">
-                            {inventorySummary.lowStock}
+                        <div className="stat-card success">
+                            <div className="stat-info">
+                                <div className="stat-value">
+                                    {inventorySummary.totalUnits.toLocaleString()}
+                                </div>
+                                <div className="stat-label">Total Units</div>
+                            </div>
                         </div>
 
-                        <div className="stat-label">
-                            Low Stock
-                        </div>
-                    </div>
-                </div>
-
-                <div className="stat-card danger">
-
-                    <div className="stat-info">
-                        <div className="stat-value">
-                            {inventorySummary.outOfStock}
+                        <div className="stat-card warning">
+                            <div className="stat-info">
+                                <div className="stat-value">
+                                    {inventorySummary.lowStock}
+                                </div>
+                                <div className="stat-label">Low Stock</div>
+                            </div>
                         </div>
 
-                        <div className="stat-label">
-                            Out of Stock
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* CURRENT INVENTORY */}
-            <div className="card">
-                <div className="card-header">
-                    <div>
-                        <div className="card-title">
-                            Current Inventory
-                        </div>
-
-                        <div
-                            style={{
-                                color:
-                                    "var(--text-muted)",
-                                fontSize: "13px",
-                                marginTop: "4px"
-                            }}
-                        >
-                            Current stock levels for all
-                            active products.
+                        <div className="stat-card danger">
+                            <div className="stat-info">
+                                <div className="stat-value">
+                                    {inventorySummary.outOfStock}
+                                </div>
+                                <div className="stat-label">Out of Stock</div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div className="table-wrap">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Product Code</th>
-                                <th>Product</th>
-                                <th>Category</th>
-                                <th>Stock</th>
-                                <th>Unit</th>
-                                <th style={{textAlign:"center"}}>Low Stock Threshold</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
+                    {/* INVENTORY TABLE AND FILTERS */}
+                    <div className="card">
+                        <div className="card-header">
+                            <div>
+                                <div className="card-title">Current Inventory</div>
+                                <div
+                                    style={{
+                                        color: "var(--text-muted)",
+                                        fontSize: "13px",
+                                        marginTop: "4px"
+                                    }}
+                                >
+                                    Search, filter, and sort current stock levels.
+                                </div>
+                            </div>
 
-                        <tbody>
-                            {currentInventory.length ===
-                            0 ? (
-                                <tr>
-                                    <td
-                                        colSpan="7"
-                                        style={{
-                                            textAlign:
-                                                "center",
-                                            padding:
-                                                "30px"
-                                        }}
-                                    >
-                                        No active products
-                                        found.
-                                    </td>
-                                </tr>
-                            ) : (
-                                currentInventory.map(
-                                    (product) => {
-                                        const status =
-                                            getStockStatus(
-                                                product
-                                            );
-
-                                        return (
-                                            <tr
-                                                key={
-                                                    product.id
-                                                }
-                                            >
-                                                <td className="font-mono">
-                                                    {
-                                                        product.product_code
-                                                    }
-                                                </td>
-
-                                                <td>
-                                                    <div className="product-info">
-                                                        <strong>
-                                                            {
-                                                                product.name
-                                                            }
-                                                        </strong>
-
-                                                        {product.brand && (
-                                                            <span>
-                                                                {
-                                                                    product.brand
-                                                                }
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </td>
-
-                                                <td>
-                                                    {
-                                                        getCategoryName(
-                                                            product
-                                                        )
-                                                    }
-                                                </td>
-
-                                                <td>
-                                                    <strong>
-                                                        {Number(
-                                                            product.quantity
-                                                        ).toLocaleString()}
-                                                    </strong>
-                                                </td>
-
-                                                <td>
-                                                    {product.unit ||
-                                                        "pcs"}
-                                                </td>
-
-                                                <td style={{
-                                            textAlign:
-                                                "center"}}
-                                                >
-                                                    {Number(
-                                                        product.low_stock_threshold
-                                                    ) ||
-                                                        10}
-                                                </td>
-
-                                                <td>
-                                                    <span
-                                                        className={`chip ${status.className}`}
-                                                    >
-                                                        {
-                                                            status.label
-                                                        }
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        );
-                                    }
-                                )
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    onClick={openModal}
+                                >
+                                    Stock Adjustment
+                                </button>
                             )}
-                        </tbody>
-                    </table>
+                        </div>
+
+                        <div className="card-body">
+                            <div
+                                className="filter-bar"
+                                style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "10px",
+                                    alignItems: "center"
+                                }}
+                            >
+                                <input
+                                    type="search"
+                                    className="form-control"
+                                    style={{
+                                        flex: "2 1 240px",
+                                        minWidth: "200px"
+                                    }}
+                                    placeholder="Search name, code, brand, category..."
+                                    value={inventorySearch}
+                                    onChange={(event) =>
+                                        setInventorySearch(event.target.value)
+                                    }
+                                    aria-label="Search inventory"
+                                />
+
+                                <select
+                                    className="form-control"
+                                    value={inventoryCategoryFilter}
+                                    onChange={(event) =>
+                                        setInventoryCategoryFilter(event.target.value)
+                                    }
+                                    aria-label="Filter by category"
+                                >
+                                    <option value="">All Categories</option>
+                                    {categories.map((category) => (
+                                        <option
+                                            key={category.id}
+                                            value={category.id}
+                                        >
+                                            {category.name}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                <select
+                                    className="form-control"
+                                    value={inventoryStockFilter}
+                                    onChange={(event) =>
+                                        setInventoryStockFilter(event.target.value)
+                                    }
+                                    aria-label="Filter by stock status"
+                                >
+                                    <option value="">All Stock Statuses</option>
+                                    <option value="in_stock">In Stock</option>
+                                    <option value="low_stock">Low Stock</option>
+                                    <option value="out_of_stock">Out of Stock</option>
+                                </select>
+
+                                <select
+                                    className="form-control"
+                                    value={inventorySortBy}
+                                    onChange={(event) =>
+                                        setInventorySortBy(event.target.value)
+                                    }
+                                    aria-label="Sort inventory"
+                                >
+                                    <option value="name_asc">Name: A–Z</option>
+                                    <option value="name_desc">Name: Z–A</option>
+                                    <option value="quantity_asc">
+                                        Quantity: Lowest First
+                                    </option>
+                                    <option value="quantity_desc">
+                                        Quantity: Highest First
+                                    </option>
+                                    <option value="stock_status">Stock Status</option>
+                                </select>
+
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={resetInventoryFilters}
+                                >
+                                    Reset Filters
+                                </button>
+                            </div>
+
+                            <div
+                                style={{
+                                    marginTop: "12px",
+                                    color: "var(--text-muted)",
+                                    fontSize: "13px"
+                                }}
+                            >
+                                Showing {filteredInventory.length} of{" "}
+                                {activeProducts.length} active products
+                            </div>
+                        </div>
+
+                        <div className="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Product Code</th>
+                                        <th>Product</th>
+                                        <th>Category</th>
+                                        <th>Stock</th>
+                                        <th>Unit</th>
+                                        <th style={{ textAlign: "center" }}>
+                                            Low Stock Threshold
+                                        </th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {filteredInventory.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan="7"
+                                                style={{
+                                                    textAlign: "center",
+                                                    padding: "30px"
+                                                }}
+                                            >
+                                                {activeProducts.length === 0
+                                                    ? "No active products found."
+                                                    : "No products match your search or filters."}
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        filteredInventory.map((product) => {
+                                            const status = getStockStatus(product);
+
+                                            return (
+                                                <tr key={product.id}>
+                                                    <td className="font-mono">
+                                                        {product.product_code || "—"}
+                                                    </td>
+                                                    <td>
+                                                        <div className="product-info">
+                                                            <strong>
+                                                                {product.name || "Unnamed Product"}
+                                                            </strong>
+                                                            {product.brand && (
+                                                                <span>{product.brand}</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td>{getCategoryName(product)}</td>
+                                                    <td>
+                                                        <strong>
+                                                            {(Number(product.quantity) || 0).toLocaleString()}
+                                                        </strong>
+                                                    </td>
+                                                    <td>{product.unit || "pcs"}</td>
+                                                    <td style={{ textAlign: "center" }}>
+                                                        {Number(product.low_stock_threshold ?? 10)}
+                                                    </td>
+                                                    <td>
+                                                        <span
+                                                            className={`chip ${status.className}`}
+                                                        >
+                                                            {status.label}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
-            </div>
-
-            
-
-        </div>
-        )}
+            )}
 
             {/* STOCK ADJUSTMENT MODAL */}
             <Modal
@@ -2403,112 +2431,58 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
             >
                 <form onSubmit={handleSubmit}>
                     {modalError && (
-                        <div className="alert alert-danger">
+                        <div className="alert alert-danger" role="alert">
                             {modalError}
                         </div>
                     )}
 
                     <div className="form-grid">
                         <div className="form-group">
-                            <label>
-                                Transaction Type
-                            </label>
-
+                            <label>Transaction Type</label>
                             <select
                                 name="transaction_type"
                                 className="form-control"
-                                value={
-                                    form.transaction_type
-                                }
-                                onChange={
-                                    handleFormChange
-                                }
+                                value={form.transaction_type}
+                                onChange={handleFormChange}
                             >
-                                <option value="stock_in">
-                                    Stock In
-                                </option>
-
-                                <option value="stock_out">
-                                    Stock Out
-                                </option>
-
-                                <option value="adjustment">
-                                    Adjustment
-                                </option>
+                                <option value="stock_in">Stock In</option>
+                                <option value="stock_out">Stock Out</option>
+                                <option value="adjustment">Adjustment</option>
                             </select>
                         </div>
 
                         <div className="form-group">
-                            <label>
-                                Product
-                            </label>
-
+                            <label>Product</label>
                             <select
                                 name="product_id"
                                 className="form-control"
                                 value={form.product_id}
-                                onChange={
-                                    handleFormChange
-                                }
+                                onChange={handleFormChange}
+                                required
                             >
-                                <option value="">
-                                    Select product
-                                </option>
-
-                                {products
-                                    .filter(
-                                        (product) =>
-                                            product.status ===
-                                            "active"
-                                    )
-                                    .map(
-                                        (product) => (
-                                            <option
-                                                key={
-                                                    product.id
-                                                }
-                                                value={
-                                                    product.id
-                                                }
-                                            >
-                                                {
-                                                    product.name
-                                                }{" "}
-                                                —{" "}
-                                                {
-                                                    product.product_code
-                                                }
-                                            </option>
-                                        )
-                                    )}
+                                <option value="">Select product</option>
+                                {activeProducts.map((product) => (
+                                    <option key={product.id} value={product.id}>
+                                        {product.name} — {product.product_code || "No code"}
+                                    </option>
+                                ))}
                             </select>
                         </div>
 
                         {selectedProduct && (
                             <div className="form-group">
-                                <label>
-                                    Current Stock
-                                </label>
-
+                                <label>Current Stock</label>
                                 <input
                                     type="text"
                                     className="form-control"
-                                    value={`${Number(
-                                        selectedProduct.quantity
-                                    ).toLocaleString()} ${
-                                        selectedProduct.unit ||
-                                        "pcs"
-                                    }`}
+                                    value={`${Number(selectedProduct.quantity) || 0} ${selectedProduct.unit || "pcs"}`}
                                     disabled
                                 />
                             </div>
                         )}
 
                         <div className="form-group">
-                            <label>
-                                Quantity
-                            </label>
-
+                            <label>Quantity</label>
                             <input
                                 type="number"
                                 name="quantity"
@@ -2516,27 +2490,22 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
                                 min="0"
                                 step="1"
                                 value={form.quantity}
-                                onChange={
-                                    handleFormChange
-                                }
+                                onChange={handleFormChange}
                                 placeholder="Enter quantity"
+                                required
                             />
-
-                            {selectedProduct &&
-                                form.quantity !==
-                                    "" && (
-                                    <div className="form-hint">
-                                        Resulting stock:{" "}
-                                        <strong>
-                                            {calculatedStock.toLocaleString()}
-                                        </strong>
-                                    </div>
-                                )}
+                            {selectedProduct && form.quantity !== "" && (
+                                <div className="form-hint">
+                                    Resulting stock:{" "}
+                                    <strong>
+                                        {calculatedStock.toLocaleString()}
+                                    </strong>
+                                </div>
+                            )}
                         </div>
 
                         <div className="form-group">
                             <label>Reference</label>
-
                             <input
                                 type="text"
                                 className="form-control"
@@ -2550,17 +2519,12 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
                         </div>
 
                         <div className="form-group">
-                            <label>
-                                Reason
-                            </label>
-
+                            <label>Reason</label>
                             <textarea
                                 name="reason"
                                 className="form-control"
                                 value={form.reason}
-                                onChange={
-                                    handleFormChange
-                                }
+                                onChange={handleFormChange}
                                 placeholder="Enter reason for this transaction"
                                 rows="3"
                             />
@@ -2576,15 +2540,12 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
                         >
                             Cancel
                         </button>
-
                         <button
                             type="submit"
                             className="btn btn-primary"
                             disabled={saving}
                         >
-                            {saving
-                                ? "Saving..."
-                                : "Save Transaction"}
+                            {saving ? "Saving..." : "Save Transaction"}
                         </button>
                     </div>
                 </form>
@@ -2592,6 +2553,7 @@ function StockManagement({ visible = true, openAdjustmentOnMount = false, onAdju
         </>
     );
 }
+
 
 
 

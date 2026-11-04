@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../services/api";
+import { inDateRange } from "../utils/dateRange";
+import DateRangeFilter from "../components/DateRangeFilter";
 
 function Reports() {
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
     const [stockTransactions, setStockTransactions] = useState([]);
-    const [sales, setSales] = useState([]);
+    const [allSales, setSales] = useState([]);
+    const [dateFrom, setDateFrom] = useState("");
+    const [dateTo, setDateTo] = useState("");
+    const sales = useMemo(() => allSales.filter(sale => inDateRange(sale.created_at, dateFrom, dateTo)), [allSales, dateFrom, dateTo]);
 
     const [filter, setFilter] = useState("all");
     const [categoryFilter, setCategoryFilter] = useState("");
@@ -561,6 +566,7 @@ function Reports() {
 
         stockTransactions.forEach(
             (transaction) => {
+                if ((dateFrom || dateTo) && !inDateRange(transaction.created_at, dateFrom, dateTo)) return;
                 const dateValue =
                     transaction.created_at ||
                     transaction.date ||
@@ -572,7 +578,7 @@ function Reports() {
                         : null;
 
                 if (
-                    transactionDate &&
+                    !dateFrom && !dateTo && transactionDate &&
                     transactionDate <
                         thirtyDaysAgo
                 ) {
@@ -599,7 +605,7 @@ function Reports() {
         );
 
         return summary;
-    }, [stockTransactions]);
+    }, [stockTransactions, dateFrom, dateTo]);
 
     /*
      * SALES REPORT
@@ -940,6 +946,23 @@ function Reports() {
                 </div>
             </div>
 
+            {/* Date filters affect sales and stock movements, not current inventory quantities. */}
+            <DateRangeFilter
+                from={dateFrom}
+                to={dateTo}
+                onChange={({ from, to }) => {
+                    setDateFrom(from);
+                    setDateTo(to);
+                }}
+            />
+            {/* Include the selected reporting period in printed reports. */}
+            <p className="professor-filter-note print-only report-date-print-note">
+                Sales period: {dateFrom || "Beginning"} to {dateTo || "Latest"}.
+                {dateFrom || dateTo
+                    ? " Stock movements use the selected period."
+                    : " Stock movements show the last 30 days by default."}
+                {" "}Product quantities are current stock, not historical balances.
+            </p>
             {/* REPORT SECTION NAVIGATION */}
             <div className="card no-print" style={{ marginBottom: 20 }}>
                 <div className="card-body" style={{ padding: "10px 12px" }}>
@@ -2060,8 +2083,7 @@ function Reports() {
             >
                 <div className="card-header">
                     <span className="card-title">
-                        Stock Movement - Last 30
-                        Days
+                        Stock Movement — {dateFrom || dateTo ? "Selected Dates" : "Last 30 Days"}
                     </span>
                 </div>
 

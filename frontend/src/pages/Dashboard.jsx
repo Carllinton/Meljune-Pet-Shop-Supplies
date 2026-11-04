@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import DashboardOverview from "../components/DashboardOverview";
 
 function Dashboard() {
     const navigate = useNavigate();
@@ -12,14 +13,20 @@ function Dashboard() {
     // Sales Analytics period selector
     const [salesPeriod, setSalesPeriod] = useState("monthly");
 
+    const [refreshKey, setRefreshKey] = useState(0);
+
     useEffect(() => {
+        setLoading(true);
+        setError("");
         let cancelled = false;
 
-        api.get("/dashboard")
+        api.get("/dashboard", { params: { refresh: refreshKey } })
             .then((response) => {
-                if (!cancelled && response.data.success) {
-                    setDashboard(response.data.data);
+                if (cancelled) return;
+                if (!response.data.success || !response.data.data?.products || !response.data.data?.sales) {
+                    throw new Error("Incomplete dashboard response");
                 }
+                setDashboard(response.data.data);
             })
             .catch((err) => {
                 if (cancelled) return;
@@ -36,7 +43,7 @@ function Dashboard() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [refreshKey]);
 
     // =========================================
     // FORMATTERS
@@ -48,8 +55,8 @@ function Dashboard() {
 
     const formatPeso = (value) => {
         return `₱${Number(value || 0).toLocaleString("en-PH", {
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
         })}`;
     };
 
@@ -212,7 +219,7 @@ function Dashboard() {
 
     if (loading) {
         return (
-            <div className="page-container">
+            <div className="page-container dashboard-page">
                 <div className="page-header">
                     <div>
                         <h1>Dashboard</h1>
@@ -229,11 +236,12 @@ function Dashboard() {
 
     if (error) {
         return (
-            <div className="page-container">
+            <div className="page-container dashboard-page">
                 <div className="page-header">
                     <div>
                         <h1>Dashboard</h1>
-                        <p>{error}</p>
+                        <p role="alert">{error}</p>
+                        <button className="btn btn-primary btn-sm" onClick={() => setRefreshKey(v => v + 1)}>Retry</button>
                     </div>
                 </div>
             </div>
@@ -246,7 +254,7 @@ function Dashboard() {
 
     if (!dashboard) {
         return (
-            <div className="page-container">
+            <div className="page-container dashboard-page">
                 <div className="page-header">
                     <div>
                         <h1>Dashboard</h1>
@@ -262,7 +270,7 @@ function Dashboard() {
     // =========================================
 
     return (
-        <div className="page-container">
+        <div className="page-container dashboard-page">
 
             {/* =========================================
                 PAGE HEADER
@@ -278,6 +286,7 @@ function Dashboard() {
                 </div>
 
                 <div className="page-actions">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRefreshKey(v => v + 1)}>Refresh</button>
 
                     <button
                         type="button"
@@ -293,10 +302,10 @@ function Dashboard() {
                         type="button"
                         className="btn btn-primary btn-sm"
                         onClick={() =>
-                            navigate("/products")
+                            navigate("/inventory")
                         }
                     >
-                        Add Product
+                        Open Inventory
                     </button>
 
                 </div>
@@ -421,7 +430,7 @@ function Dashboard() {
                         </div>
 
                         <div className="stat-label">
-                            Total Inventory Value
+                            Inventory Value (Selling Price)
                         </div>
 
                     </div>
@@ -433,7 +442,7 @@ function Dashboard() {
                 SALES ANALYTICS
             ========================================== */}
 
-            <div className="card mt-16">
+            <div className="card mt-16 dashboard-sales-card">
 
                 <div className="card-header">
 
@@ -1359,7 +1368,7 @@ function Dashboard() {
                 LOW STOCK + RECENT ACTIVITY
             ========================================== */}
 
-            <div className="grid-2 mt-16">
+            <div className="grid-2 mt-16 dashboard-activity-grid">
 
                 {/* LOW STOCK */}
 
@@ -1368,7 +1377,7 @@ function Dashboard() {
                     <div className="card-header">
 
                         <span className="card-title">
-                            Low Stock Alert
+                            Low & Out-of-Stock Alerts
                         </span>
 
                         <button
@@ -1534,7 +1543,7 @@ function Dashboard() {
                     <div className="card-header">
 
                         <span className="card-title">
-                            Recent Transactions
+                            Recent Stock Movements
                         </span>
 
                         <button
@@ -1639,13 +1648,10 @@ function Dashboard() {
 
                                                     <td className="font-mono">
 
-                                                        {isIn
-                                                            ? "+"
-                                                            : "-"}
-
-                                                        {
-                                                            transaction.quantity
-                                                        }
+                                                        {(() => {
+                                                            const change = Number(transaction.quantity_after) - Number(transaction.quantity_before);
+                                                            return `${change > 0 ? "+" : ""}${formatNumber(change)}`;
+                                                        })()}
 
                                                     </td>
 
@@ -1795,6 +1801,7 @@ function Dashboard() {
                 </div>
             </div>
 
+            <DashboardOverview dashboard={dashboard} navigate={navigate} />
         </div>
     );
 }
