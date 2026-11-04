@@ -162,6 +162,32 @@ function Products() {
   }, [message]);
 
   // =============================================
+  // PRODUCT CODE PREVIEW (FINAL CODE ASSIGNED ON SAVE)
+  // =============================================
+
+  useEffect(() => {
+    if (!modalOpen || editingId !== null) return undefined;
+
+    let active = true;
+
+    const loadNextCode = async () => {
+      try {
+        const response = await api.get("/products/next-code");
+        if (!active) return;
+
+        const code = response?.data?.data?.product_code || "";
+        setForm((current) => ({ ...current, product_code: code }));
+      } catch (err) {
+        if (!active) return;
+        setError(getErrorMessage(err, "Unable to preview a new product code."));
+      }
+    };
+
+    loadNextCode();
+    return () => { active = false; };
+  }, [modalOpen, editingId]);
+
+  // =============================================
   // CATEGORY / SUPPLIER NAMES
   // =============================================
 
@@ -1265,13 +1291,13 @@ function Products() {
                 type="text"
                 className="form-control"
                 value={form.product_code || ""}
-                placeholder="Generated automatically when saved"
+                placeholder="Loading next code..."
                 readOnly
               />
               <span className="form-hint">
                 {editingId
                   ? "Product codes are assigned automatically and cannot be changed."
-                  : "A unique product code will be assigned when this product is saved."}
+                  : "Preview only. The final RALH code is reserved automatically when you save."}
               </span>
 
             </div>

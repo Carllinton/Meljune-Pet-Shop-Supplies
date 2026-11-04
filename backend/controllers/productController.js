@@ -1,5 +1,6 @@
 const db = require("../config/database");
 const generateReference = require("../utils/generateReference");
+const { generateProductCode, previewNextProductCode } = require("../utils/generateProductCode");
 
 const fs = require("fs");
 const path = require("path");
@@ -30,31 +31,24 @@ const deleteImageFile = (imagePath) => {
 };
 
 // =============================================
-// GENERATE PRODUCT CODE
+// NEXT PRODUCT CODE (PREVIEW ONLY)
 // =============================================
 
-const generateProductCode = async (connection) => {
-    // Lock the products table for this transaction's code lookup.
-    // This helps prevent two concurrent requests from choosing
-    // the same next code.
-    await connection.query("LOCK TABLES products WRITE");
-
+const getNextProductCode = async (req, res) => {
     try {
-        const [rows] = await connection.query(`
-            SELECT product_code
-            FROM products
-            WHERE product_code REGEXP '^RALH-[0-9]+$'
-            ORDER BY CAST(SUBSTRING(product_code, 6) AS UNSIGNED) DESC
-            LIMIT 1
-        `);
-
-        const lastNumber = rows.length
-            ? parseInt(rows[0].product_code.substring(5), 10)
-            : 0;
-
-        return `RALH-${String(lastNumber + 1).padStart(4, "0")}`;
-    } finally {
-        await connection.query("UNLOCK TABLES");
+        const productCode = await previewNextProductCode(db);
+        res.json({
+            success: true,
+            data: { product_code: productCode, preview_only: true }
+        });
+    } catch (error) {
+        console.error("Error previewing product code:", error);
+        res.status(error.code === "PRODUCT_CODE_SETUP_REQUIRED" ? 503 : 500).json({
+            success: false,
+            message: error.code === "PRODUCT_CODE_SETUP_REQUIRED"
+                ? error.message
+                : "Failed to preview product code"
+        });
     }
 };
 
@@ -391,6 +385,13 @@ const createProduct = async (req, res) => {
             });
         }
 
+        if (error.code === "PRODUCT_CODE_SETUP_REQUIRED") {
+            return res.status(503).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         res.status(500).json({
             success: false,
             message: "Failed to create product"
@@ -695,6 +696,7 @@ const deleteProduct = async (req, res) => {
 // =============================================
 
 module.exports = {
+    getNextProductCode,
     getProducts,
     getProductById,
     searchProducts,

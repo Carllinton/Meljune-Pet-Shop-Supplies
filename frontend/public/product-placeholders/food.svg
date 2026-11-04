@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 375" role="img" aria-label="Pet product illustration">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe9d1"/><stop offset="1" stop-color="#f8c8af"/></linearGradient><linearGradient id="pkg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ee7c54"/><stop offset="1" stop-color="#d75a35"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#b26348" flood-opacity=".16"/></filter></defs>
+<rect width="460" height="375" fill="url(#bg)"/><circle cx="370" cy="58" r="110" fill="#fff" opacity=".25"/><circle cx="65" cy="321" r="101" fill="#fff" opacity=".22"/>
+<circle cx="90" cy="102" r="7" fill="#ee9b65" opacity=".25"/><circle cx="379" cy="262" r="6" fill="#ee9b65" opacity=".3"/><circle cx="50" cy="192" r="4" fill="#ee9b65" opacity=".3"/>
+<ellipse cx="230" cy="322" rx="132" ry="16" fill="#b26348" opacity=".12"/>
+<g filter="url(#shadow)"><path d="M146 77 L314 77 L323 301 Q230 318 137 301Z" fill="url(#pkg)"/><path d="M146 77 L314 77 L306 103 L154 103Z" fill="#fff2d8"/><rect x="159" y="127" width="142" height="127" rx="19" fill="#ffdfc3" opacity=".42"/><g transform="translate(206 171)" fill="#fff" opacity=".93"><ellipse cx="24" cy="39" rx="26" ry="19"/><ellipse cx="0" cy="10" rx="9" ry="12" transform="rotate(-18 0 10)"/><ellipse cx="21" cy="0" rx="9" ry="13"/><ellipse cx="44" cy="11" rx="9" ry="12" transform="rotate(18 44 11)"/></g><path d="M174 283 H286" stroke="#fff6dd" stroke-width="7" stroke-linecap="round"/></g>
+</svg>

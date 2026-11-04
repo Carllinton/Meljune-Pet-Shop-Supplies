@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const {
+    getNextProductCode,
     getProducts,
     getProductById,
     searchProducts,
@@ -41,6 +42,14 @@ router.get(
     searchProducts
 );
 
+
+// Must come before /:id so "next-code" is not interpreted as a product ID.
+router.get(
+    "/next-code",
+    authenticateToken,
+    authorizeRoles("admin"),
+    getNextProductCode
+);
 
 router.get(
     "/:id",

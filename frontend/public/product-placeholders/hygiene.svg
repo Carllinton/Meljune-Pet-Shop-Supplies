@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 375" role="img" aria-label="Pet product illustration">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8e0fb"/><stop offset="1" stop-color="#d4c5f0"/></linearGradient><linearGradient id="pkg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a78ee0"/><stop offset="1" stop-color="#8060c6"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#756399" flood-opacity=".16"/></filter></defs>
+<rect width="460" height="375" fill="url(#bg)"/><circle cx="370" cy="58" r="110" fill="#fff" opacity=".25"/><circle cx="65" cy="321" r="101" fill="#fff" opacity=".22"/>
+<circle cx="90" cy="102" r="7" fill="#ad97e2" opacity=".25"/><circle cx="379" cy="262" r="6" fill="#ad97e2" opacity=".3"/><circle cx="50" cy="192" r="4" fill="#ad97e2" opacity=".3"/>
+<ellipse cx="230" cy="322" rx="132" ry="16" fill="#756399" opacity=".12"/>
+<g filter="url(#shadow)"><rect x="112" y="192" width="235" height="114" rx="30" fill="url(#pkg)"/><path d="M124 193 Q230 157 335 193 L318 226 Q230 242 142 226Z" fill="#fff1dd"/><path d="M151 229 Q228 243 308 229" stroke="#e8c69f" stroke-width="6" fill="none"/><path d="M163 243 h136" stroke="#f6e9d6" stroke-width="8" opacity=".5"/></g><circle cx="164" cy="139" r="10" fill="#fff" opacity=".8"/><circle cx="189" cy="107" r="15" fill="#fff" opacity=".75"/><circle cx="296" cy="142" r="9" fill="#fff" opacity=".6"/>
+</svg>
