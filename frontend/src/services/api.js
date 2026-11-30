@@ -1,8 +1,13 @@
 import axios from "axios";
 import { getToken, logout } from "./auth";
 
+// Production uses a hosted API URL when configured. Keep localhost for local development only.
+const apiBaseURL =
+    import.meta.env.VITE_API_URL ||
+    (import.meta.env.DEV ? "http://localhost:5000/api" : "/api");
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+    baseURL: apiBaseURL,
 });
 
 // Attach JWT token to API requests
