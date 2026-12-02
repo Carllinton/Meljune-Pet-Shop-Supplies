@@ -36,6 +36,108 @@ const getAdmins = async (req, res) => {
     }
 };
 
+
+/**
+ * Create a manager or cashier account.
+ * Only an authenticated manager may access the matching route.
+ * Never return the password hash in an API response.
+ */
+const createAdmin = async (req, res) => {
+    const body = req.body || {};
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    const password = body.password;
+    const role = body.role;
+
+    if (!/^[A-Za-z0-9._-]{3,50}$/.test(username)) {
+        return res.status(400).json({
+            success: false,
+            message: "Username must be 3–50 characters (letters, numbers, periods, underscores or hyphens)"
+        });
+    }
+
+    if (!fullName || fullName.length > 100) {
+        return res.status(400).json({
+            success: false,
+            message: "Full name is required and must not exceed 100 characters"
+        });
+    }
+
+    if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({
+            success: false,
+            message: "Enter a valid email address of at most 100 characters"
+        });
+    }
+
+    if (role !== "admin" && role !== "cashier") {
+        return res.status(400).json({
+            success: false,
+            message: "Account role must be Manager or Cashier"
+        });
+    }
+
+    if (
+        typeof password !== "string" ||
+        password.length < 10 ||
+        Buffer.byteLength(password, "utf8") > 72
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Password must be at least 10 characters and no more than 72 UTF-8 bytes"
+        });
+    }
+
+    try {
+        const [existing] = await db.query(
+            "SELECT id, username, email FROM admins WHERE username = ? OR email = ? LIMIT 1",
+            [username, email]
+        );
+
+        if (existing.length > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "That username or email is already in use"
+            });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 12);
+        const [result] = await db.query(
+            "INSERT INTO admins (username, password, role, full_name, email) VALUES (?, ?, ?, ?, ?)",
+            [username, hashedPassword, role, fullName, email]
+        );
+
+        const account = {
+            id: result.insertId,
+            username,
+            full_name: fullName,
+            email,
+            role
+        };
+
+        return res.status(201).json({
+            success: true,
+            message: "Account created successfully",
+            data: account
+        });
+    } catch (error) {
+        console.error("Error creating user account:", error);
+
+        if (error.code === "ER_DUP_ENTRY") {
+            return res.status(409).json({
+                success: false,
+                message: "That username or email is already in use"
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Could not create user account"
+        });
+    }
+};
+
 const getAdminById = async (req, res) => {
     try {
         const { id } = req.params;
@@ -342,6 +444,7 @@ const deleteAdmin = async (req, res) => {
 
 module.exports = {
     getAdmins,
+    createAdmin,
     getAdminById,
     updateAdmin,
     updateAdminPassword,
