@@ -462,7 +462,7 @@ function AdminUserManagement() {
                                 disabled={creating}
                             />
                             <span className="form-hint">
-                                At least 10 characters. Share the password privately and have the user change it after signing in.
+                                At least 10 characters. Share the initial password privately with the account holder.
                             </span>
                         </div>
                         <div className="form-group">
