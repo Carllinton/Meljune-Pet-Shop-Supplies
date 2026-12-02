@@ -11,6 +11,12 @@ const EMPTY_FORM = {
     role: "cashier",
 };
 
+const EMPTY_CREATE_FORM = {
+    ...EMPTY_FORM,
+    password: "",
+    confirm_password: "",
+};
+
 function AdminUserManagement() {
     const currentUser = getUser();
     const [users, setUsers] = useState([]);
@@ -25,6 +31,10 @@ function AdminUserManagement() {
     const [deletingUser, setDeletingUser] = useState(null);
     const [deleting, setDeleting] = useState(false);
     const [notice, setNotice] = useState(null);
+    const [creatingUser, setCreatingUser] = useState(false);
+    const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM);
+    const [createError, setCreateError] = useState("");
+    const [creating, setCreating] = useState(false);
 
     const loadUsers = async () => {
         try {
@@ -51,6 +61,72 @@ function AdminUserManagement() {
     useEffect(() => {
         loadUsers();
     }, []);
+
+
+    const openCreate = () => {
+        setCreateForm(EMPTY_CREATE_FORM);
+        setCreateError("");
+        setCreatingUser(true);
+    };
+
+    const closeCreate = () => {
+        if (creating) return;
+        setCreatingUser(false);
+        setCreateError("");
+        setCreateForm(EMPTY_CREATE_FORM);
+    };
+
+    const createAccount = async (event) => {
+        event.preventDefault();
+        setCreateError("");
+
+        const payload = {
+            username: createForm.username.trim(),
+            full_name: createForm.full_name.trim(),
+            email: createForm.email.trim(),
+            role: createForm.role,
+            password: createForm.password,
+        };
+
+        if (!payload.username || !payload.full_name || !payload.email) {
+            setCreateError("Complete all required account details.");
+            return;
+        }
+        if (payload.password.length < 10) {
+            setCreateError("Use a password with at least 10 characters.");
+            return;
+        }
+        if (payload.password !== createForm.confirm_password) {
+            setCreateError("The passwords do not match.");
+            return;
+        }
+
+        try {
+            setCreating(true);
+            const response = await api.post("/admins", payload);
+            if (!response.data?.success) {
+                throw new Error(response.data?.message || "Account could not be created.");
+            }
+
+            setCreatingUser(false);
+            setCreateForm(EMPTY_CREATE_FORM);
+            setNotice({
+                type: "success",
+                text: `Account "${payload.username}" created successfully.`,
+            });
+            setSearch("");
+            await loadUsers();
+        } catch (saveError) {
+            console.error("Could not create account:", saveError);
+            setCreateError(
+                saveError.response?.data?.message ||
+                    saveError.message ||
+                    "Could not create this account."
+            );
+        } finally {
+            setCreating(false);
+        }
+    };
 
     const filteredUsers = users.filter((account) =>
         [account.username, account.full_name, account.email, account.role]
@@ -153,12 +229,21 @@ function AdminUserManagement() {
                     <div>
                         <span className="card-title">User Accounts</span>
                         <p className="text-muted text-sm">
-                            View and manage administrator and cashier accounts.
+                            Create and manage manager and cashier accounts.
                         </p>
                     </div>
-                    <span className="chip chip-primary">
-                        {users.length} {users.length === 1 ? "account" : "accounts"}
-                    </span>
+                    <div className="settings-users-header-actions">
+                        <span className="chip chip-primary">
+                            {users.length} {users.length === 1 ? "account" : "accounts"}
+                        </span>
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={openCreate}
+                        >
+                            Add Account
+                        </button>
+                    </div>
                 </div>
 
                 <div className="card-body">
@@ -246,7 +331,7 @@ function AdminUserManagement() {
                                                                 : "chip-info"
                                                         }`}
                                                     >
-                                                        {account.role}
+                                                        {account.role === "admin" ? "Manager" : "Cashier"}
                                                     </span>
                                                 </td>
                                                 <td>{formatCreatedAt(account.created_at)}</td>
@@ -279,6 +364,143 @@ function AdminUserManagement() {
                     )}
                 </div>
             </section>
+
+            <Modal
+                open={creatingUser}
+                title="Add Account"
+                onClose={closeCreate}
+                width={560}
+            >
+                <form onSubmit={createAccount}>
+                    {createError && (
+                        <div className="alert alert-danger" role="alert">
+                            {createError}
+                        </div>
+                    )}
+                    <div className="form-grid">
+                        <div className="form-group">
+                            <label htmlFor="create-account-name">Full name</label>
+                            <input
+                                id="create-account-name"
+                                className="form-control"
+                                value={createForm.full_name}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, full_name: event.target.value
+                                }))}
+                                maxLength={100}
+                                autoComplete="name"
+                                required
+                                disabled={creating}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="create-account-username">Username</label>
+                            <input
+                                id="create-account-username"
+                                className="form-control"
+                                value={createForm.username}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, username: event.target.value
+                                }))}
+                                minLength={3}
+                                maxLength={50}
+                                pattern="[A-Za-z0-9._-]+"
+                                title="Letters, numbers, periods, underscores, and hyphens only"
+                                autoComplete="off"
+                                required
+                                disabled={creating}
+                            />
+                            <span className="form-hint">3–50 characters; no spaces.</span>
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="create-account-email">Email address</label>
+                            <input
+                                id="create-account-email"
+                                className="form-control"
+                                type="email"
+                                value={createForm.email}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, email: event.target.value
+                                }))}
+                                maxLength={100}
+                                autoComplete="off"
+                                required
+                                disabled={creating}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="create-account-role">Account role</label>
+                            <select
+                                id="create-account-role"
+                                className="form-control"
+                                value={createForm.role}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, role: event.target.value
+                                }))}
+                                disabled={creating}
+                            >
+                                <option value="cashier">Cashier</option>
+                                <option value="admin">Manager</option>
+                            </select>
+                            <span className="form-hint">
+                                Managers can manage accounts and settings. Cashiers use their existing POS permissions.
+                            </span>
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="create-account-password">Initial password</label>
+                            <input
+                                id="create-account-password"
+                                className="form-control"
+                                type="password"
+                                value={createForm.password}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, password: event.target.value
+                                }))}
+                                autoComplete="new-password"
+                                minLength={10}
+                                required
+                                disabled={creating}
+                            />
+                            <span className="form-hint">
+                                At least 10 characters. Share the password privately and have the user change it after signing in.
+                            </span>
+                        </div>
+                        <div className="form-group">
+                            <label htmlFor="create-account-confirm">Confirm password</label>
+                            <input
+                                id="create-account-confirm"
+                                className="form-control"
+                                type="password"
+                                value={createForm.confirm_password}
+                                onChange={(event) => setCreateForm((prev) => ({
+                                    ...prev, confirm_password: event.target.value
+                                }))}
+                                autoComplete="new-password"
+                                minLength={10}
+                                required
+                                disabled={creating}
+                            />
+                        </div>
+                    </div>
+                    <div className="modal-actions settings-modal-actions">
+                        <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={closeCreate}
+                            disabled={creating}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={creating}
+                        >
+                            {creating ? "Creating…" : "Create Account"}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
 
             <Modal
                 open={Boolean(editingUser)}
@@ -346,7 +568,7 @@ function AdminUserManagement() {
                                     }
                                     disabled={Number(editingUser.id) === Number(currentUser?.id)}
                                 >
-                                    <option value="admin">Administrator</option>
+                                    <option value="admin">Manager</option>
                                     <option value="cashier">Cashier</option>
                                 </select>
                                 {Number(editingUser.id) === Number(currentUser?.id) && (
