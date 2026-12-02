@@ -4,6 +4,7 @@ const router = express.Router();
 
 const {
     getAdmins,
+    createAdmin,
     getAdminById,
     updateAdmin,
     updateAdminPassword,
@@ -19,6 +20,13 @@ router.get(
     authenticateToken,
     authorizeRoles("admin"),
     getAdmins
+);
+
+router.post(
+    "/",
+    authenticateToken,
+    authorizeRoles("admin"),
+    createAdmin
 );
 
 router.get(
