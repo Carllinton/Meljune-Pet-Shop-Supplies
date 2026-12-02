@@ -4731,3 +4731,22 @@ body.receipt-open {
   .pos2-catalog,
   .pos2-order { height: auto !important; overflow: visible !important; }
 }
+
+/* Inventory product photos: reuse the POS image handling in a compact table thumbnail. */
+.product-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.product-info > .inventory-product-visual {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+.product-info > div:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
