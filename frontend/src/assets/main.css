@@ -4731,3 +4731,35 @@ body.receipt-open {
   .pos2-catalog,
   .pos2-order { height: auto !important; overflow: visible !important; }
 }
+
+/* Inventory product photos: reuse the POS image handling in a compact table thumbnail. */
+.product-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.product-info > .inventory-product-visual {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: none;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+.product-info > .inventory-product-visual > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+}
+.product-info > div:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

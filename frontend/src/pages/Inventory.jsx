@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../services/api";
 import Modal from "../components/Modal";
+import ProductImage from "../components/ProductImage";
 import ConfirmDialog from "../components/ConfirmDialog";
 import useDebounce from "../hooks/useDebounce";
 import PencilIcon from "../assets/icons/pencil.png";
@@ -9,7 +10,12 @@ import { getUser } from "../services/auth";
 import { formatPeso, getErrorMessage, toDateInput } from "../utils/format";
 
 
-const API_BASE_URL = "http://localhost:5000";
+// Derive the uploads host from the same API that serves POS products.
+const API_BASE_URL = new URL(
+  import.meta.env.VITE_API_URL ||
+    (import.meta.env.DEV ? "http://localhost:5000/api" : "/api"),
+  window.location.origin
+).origin;
 
 const EMPTY_FORM = {
   product_code: "",
@@ -1056,31 +1062,10 @@ function ProductManagement({ onOpenStockAdjustment }) {
 
                           <div className="product-info">
 
-                            {product.image ? (
-
-                              <img
-                                src={getImageUrl(
-                                  product.image
-                                )}
-                                alt={
-                                  product.name
-                                }
-                                className="product-thumb"
-                                onError={(
-                                  event
-                                ) => {
-                                  event.currentTarget.style.display =
-                                    "none";
-                                }}
-                              />
-
-                            ) : (
-
-                              <div className="product-thumb product-thumb-placeholder">
-
-                              </div>
-
-                            )}
+                            <ProductImage
+                              product={product}
+                              className="inventory-product-visual"
+                            />
 
                             <div>
 

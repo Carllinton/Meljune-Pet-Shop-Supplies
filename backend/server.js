@@ -24,7 +24,21 @@ const app = express();
 // MIDDLEWARE
 // =============================================
 
-app.use(cors());
+const allowedOrigins = new Set([
+    process.env.CORS_ORIGIN,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+].filter(Boolean));
+
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error("CORS origin is not allowed"));
+        }
+    }
+}));
 app.use(express.json());
 
 
