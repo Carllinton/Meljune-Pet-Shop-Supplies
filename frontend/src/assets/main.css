@@ -4763,3 +4763,19 @@ body.receipt-open {
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+/* Manager-only account creation controls in Settings. */
+.settings-users-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-left: auto;
+}
+@media (max-width: 600px) {
+    .settings-users-header-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
